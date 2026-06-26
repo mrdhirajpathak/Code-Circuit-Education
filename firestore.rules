@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net - Default Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- REUSABLE GLOBAL HELPERS ---
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Hardened ID checker to prevent ID poisoning / resource exhaustion
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Role-Based Access Control (RBAC) Verification
+    function isAdmin() {
+      return isSignedIn() && (
+        // Bootstrapped Master Admin: The verified user email from runtime
+        ('email' in request.auth.token && request.auth.token.email.lower() == 'dhirajaiuse9597@gmail.com') ||
+        // Relational admin check in Firestore
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'administrator')
+      );
+    }
+
+    // --- ENTITY SPECIFIC VALIDATORS ---
+
+    // Strict validation for Posts schema
+    function isValidPost(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.title is string && data.title.size() <= 500 &&
+             data.slug is string && data.slug.size() <= 200 &&
+             data.content is string && data.content.size() <= 50000 &&
+             data.category is string && data.category.size() <= 128 &&
+             data.type is string && data.type in ['job', 'result', 'admit_card', 'scheme', 'news'] &&
+             data.status is string && data.status in ['published', 'draft'] &&
+             data.createdAt is string && data.createdAt.size() <= 100 &&
+             data.updatedAt is string && data.updatedAt.size() <= 100 &&
+             data.views is int && data.views >= 0 &&
+             (!('board' in data) || (data.board is string && data.board.size() <= 200)) &&
+             (!('lastDate' in data) || (data.lastDate is string && data.lastDate.size() <= 100)) &&
+             (!('applyLink' in data) || (data.applyLink is string && data.applyLink.size() <= 2000)) &&
+             (!('eligibility' in data) || (data.eligibility is string && data.eligibility.size() <= 1000)) &&
+             (!('feeGeneral' in data) || (data.feeGeneral is string && data.feeGeneral.size() <= 200)) &&
+             (!('feeReserved' in data) || (data.feeReserved is string && data.feeReserved.size() <= 200)) &&
+             (!('paymentMode' in data) || (data.paymentMode is string && data.paymentMode.size() <= 200)) &&
+             (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 100)) &&
+             (!('examDate' in data) || (data.examDate is string && data.examDate.size() <= 100)) &&
+             (!('isFeatured' in data) || (data.isFeatured is bool)) &&
+             (!('image' in data) || (data.image is string && data.image.size() <= 2000)) &&
+             (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 100));
+    }
+
+    // Strict validation for Categories schema
+    function isValidCategory(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.slug is string && data.slug.size() <= 100;
+    }
+
+    // Strict validation for Settings schema
+    function isValidSetting(data) {
+      return (!('websiteTitle' in data) || (data.websiteTitle is string && data.websiteTitle.size() <= 200)) &&
+             (!('websiteDescription' in data) || (data.websiteDescription is string && data.websiteDescription.size() <= 2000)) &&
+             (!('adsEnabled' in data) || (data.adsEnabled is bool)) &&
+             (!('homepageBannerCode' in data) || (data.homepageBannerCode is string && data.homepageBannerCode.size() <= 10000)) &&
+             (!('sidebarBannerCode' in data) || (data.sidebarBannerCode is string && data.sidebarBannerCode.size() <= 10000)) &&
+             (!('articleBannerCode' in data) || (data.articleBannerCode is string && data.articleBannerCode.size() <= 10000)) &&
+             (!('footerBannerCode' in data) || (data.footerBannerCode is string && data.footerBannerCode.size() <= 10000)) &&
+             (!('mobileStickyCode' in data) || (data.mobileStickyCode is string && data.mobileStickyCode.size() <= 10000));
+    }
+
+    // Strict validation for Admin Profile schema
+    function isValidAdminProfile(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.role is string && data.role == 'administrator' &&
+             data.email is string && data.email.size() <= 200;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Posts Collection
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(postId) && isValidPost(request.resource.data);
+      allow update: if (
+        // Action 1: Guest/User View Increment (Highly specific, only view updates allowed)
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views']) &&
+         request.resource.data.views == resource.data.views + 1)
+      ) || (
+        // Action 2: Administrator Complete Edit
+        isAdmin() && isValidPost(request.resource.data)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Categories Collection
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Settings Collection
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidSetting(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Admins Collection
+    match /admins/{adminId} {
+      // Users can check their own admin document; admins can list/read any admin profiles
+      allow get: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      
+      // Admins can manage other admins. Also allow master bootstrapped email to setup profiles
+      allow create, update: if (isAdmin() || ('email' in request.auth.token && request.auth.token.email.lower() == 'dhirajaiuse9597@gmail.com')) && 
+                                isValidId(adminId) && isValidAdminProfile(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}

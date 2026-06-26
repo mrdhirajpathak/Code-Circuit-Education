@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "category": {
+      "title": "Category",
+      "description": "Category for posts and opportunities",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" }
+      },
+      "required": ["id", "name", "slug"]
+    },
+    "post": {
+      "title": "Post",
+      "description": "A job opportunity, result, admit card, scheme, or news article",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "slug": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "type": { "type": "string", "enum": ["job", "result", "admit_card", "scheme", "news"] },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "publishedAt": { "type": "string" },
+        "image": { "type": "string" },
+        "board": { "type": "string" },
+        "lastDate": { "type": "string" },
+        "applyLink": { "type": "string" },
+        "eligibility": { "type": "string" },
+        "feeGeneral": { "type": "string" },
+        "feeReserved": { "type": "string" },
+        "paymentMode": { "type": "string" },
+        "startDate": { "type": "string" },
+        "examDate": { "type": "string" },
+        "views": { "type": "number" },
+        "isFeatured": { "type": "boolean" }
+      },
+      "required": ["id", "title", "slug", "content", "category", "type", "status", "createdAt"]
+    },
+    "setting": {
+      "title": "Setting",
+      "description": "Website or Adsterra configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "adsEnabled": { "type": "boolean" },
+        "homepageBannerCode": { "type": "string" },
+        "sidebarBannerCode": { "type": "string" },
+        "articleBannerCode": { "type": "string" },
+        "footerBannerCode": { "type": "string" },
+        "mobileStickyCode": { "type": "string" },
+        "websiteTitle": { "type": "string" },
+        "websiteDescription": { "type": "string" }
+      },
+      "required": ["id"]
+    },
+    "admin": {
+      "title": "Admin",
+      "description": "User profile for verified administrators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "role": { "type": "string", "enum": ["administrator"] },
+        "email": { "type": "string" }
+      },
+      "required": ["id", "role", "email"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": "category",
+      "description": "Collection of job/post categories"
+    },
+    "/posts/{postId}": {
+      "schema": "post",
+      "description": "Collection of all posts"
+    },
+    "/settings/{settingId}": {
+      "schema": "setting",
+      "description": "App settings including Adsterra configuration and general options"
+    },
+    "/admins/{adminId}": {
+      "schema": "admin",
+      "description": "Collection of approved administrator users"
+    }
+  }
+}

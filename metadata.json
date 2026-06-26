@@ -1,0 +1,6 @@
+{
+  "name": "Code Circuit",
+  "description": "Code Circuit is India's premier destination for educational intelligence, government jobs, results, admit cards, and recruitment news.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
